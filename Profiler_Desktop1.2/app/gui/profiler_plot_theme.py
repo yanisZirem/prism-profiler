@@ -420,12 +420,79 @@ _MAX_SPAN_RATIO = 50.0           # au-delà, une échelle x/y égale n'a aucun s
 
 
 def _is_wide_figure(fig) -> bool:
-    """True si l'appelant demande explicitement un graphe pleine largeur
-    (spectres, profils m/z…) via layout.meta == 'profiler_wide'."""
+    """True pour un graphe pleine largeur explicitement marqué ou reconnu comme spectre."""
     try:
-        return fig.layout.meta == WIDE_META
+        if fig.layout.meta == WIDE_META:
+            return True
     except Exception:
-        return False
+        pass
+
+    # Reconnaissance de secours : certains modules Data Viz ne posent pas meta.
+    title = str(getattr(getattr(fig.layout, "title", None), "text", "") or "").lower()
+    x_title = str(getattr(getattr(fig.layout.xaxis, "title", None), "text", "") or "").lower()
+    return ("skyline" in title or "spectrum" in title or "spectre" in title
+            or x_title.strip() in {"m/z", "mz", "features"} and "volcano" not in title)
+
+
+def _is_volcano_figure(fig) -> bool:
+    """Reconnaît un volcano plot pour garder -log10(p-value) à partir de zéro."""
+    title = str(getattr(getattr(fig.layout, "title", None), "text", "") or "").lower()
+    y_title = str(getattr(getattr(fig.layout.yaxis, "title", None), "text", "") or "").lower()
+    return ("volcano" in title or "p-value" in y_title or "p value" in y_title
+            or "p-value" in title)
+
+
+def _detected_x_range(fig):
+    """Étendue X utile d'un spectre : première à dernière intensité détectée.
+
+    Pour les spectres, les points de signal sont ceux dont l'intensité est
+    finie et strictement positive. Si aucune intensité positive exploitable
+    n'est disponible, on retombe sur l'étendue complète des X numériques.
+    """
+    detected_x = []
+    all_x = []
+
+    for tr in fig.data:
+        x = getattr(tr, "x", None)
+        y = getattr(tr, "y", None)
+        if x is None:
+            continue
+        try:
+            xa = np.asarray(x, dtype=float).ravel()
+        except (TypeError, ValueError):
+            continue
+
+        finite_x = np.isfinite(xa)
+        if finite_x.any():
+            all_x.append(xa[finite_x])
+
+        if y is None:
+            continue
+        try:
+            ya = np.asarray(y, dtype=float).ravel()
+        except (TypeError, ValueError):
+            continue
+        if xa.size != ya.size:
+            continue
+
+        mask = np.isfinite(xa) & np.isfinite(ya) & (ya > 0)
+        if mask.any():
+            detected_x.append(xa[mask])
+
+    source = detected_x if detected_x else all_x
+    if not source:
+        return None
+    values = np.concatenate(source)
+    if values.size == 0:
+        return None
+    lo, hi = float(np.min(values)), float(np.max(values))
+    if not (np.isfinite(lo) and np.isfinite(hi)):
+        return None
+    if lo == hi:
+        # Plotly a besoin d'une plage non nulle pour un axe continu.
+        pad = max(abs(lo) * 1e-6, 1e-6)
+        return [lo - pad, hi + pad]
+    return [lo, hi]
 
 
 def _numeric_span(values):
@@ -479,14 +546,33 @@ def _apply_square_layout(fig, n_items: int = None, rotate_ticks_over: int = 16) 
         return False
     if _is_wide_figure(fig):
         # Spectre / profil pleine largeur : jamais carré, jamais scaleanchor.
+        # L'axe X couvre précisément la première et la dernière détection.
+        x_range = _detected_x_range(fig)
         fig.update_layout(width=None, height=fig.layout.height or 520, autosize=True)
         fig.update_yaxes(scaleanchor=None, scaleratio=None)
+        if x_range is not None:
+            fig.update_xaxes(range=x_range, autorange=False)
         return False
     width, height = _plot_dims(fig, n_items)
     fig.update_layout(width=width, height=height, autosize=False)
     _types = {tr.type for tr in fig.data if getattr(tr, "type", None)}
-    if (_types and _types.issubset(_SCATTER_TYPES) and not _scatter_is_categorical(fig)
-            and _axes_have_comparable_spans(fig)):
+
+    if _is_volcano_figure(fig):
+        # -log10(p) est une grandeur positive : pas de valeurs négatives sur Y.
+        y_values = []
+        for tr in fig.data:
+            try:
+                ya = np.asarray(tr.y, dtype=float).ravel()
+                ya = ya[np.isfinite(ya)]
+                if ya.size:
+                    y_values.extend(ya.tolist())
+            except (TypeError, ValueError):
+                pass
+        if y_values and max(y_values) >= 0:
+            fig.update_yaxes(range=[0, max(y_values) * 1.05 if max(y_values) > 0 else 1],
+                             autorange=False, scaleanchor=None, scaleratio=None)
+    elif (_types and _types.issubset(_SCATTER_TYPES) and not _scatter_is_categorical(fig)
+          and _axes_have_comparable_spans(fig)):
         fig.update_yaxes(scaleanchor="x", scaleratio=1)
     _n = n_items if n_items is not None else _estimate_n_items(fig)
     if _n > rotate_ticks_over and _dominant_orientation(fig) != "h":
@@ -696,7 +782,7 @@ def plot_config(filename: str = "profiler_plot", scale: float = EXPORT_SCALE,
         "scrollZoom": True,
         "staticPlot": static,
         "displayModeBar": "hover",
-        "modeBarButtonsToRemove": ["select2d", "lasso2d", "autoScale2d"],
+        "modeBarButtonsToRemove": ["select2d", "lasso2d"],
         "toImageButtonOptions": {"format": "png", "scale": scale,
                                  "filename": filename},
     }
@@ -887,6 +973,11 @@ def install_fast_plotly_chart(webgl: bool = True, thin: bool = True,
                     cfg = dict(kwargs["config"])
                     cfg.setdefault("displaylogo", False)
                     cfg.setdefault("displayModeBar", "hover")
+                    # Ne jamais supprimer Autoscale si un module fournit sa config.
+                    removed = list(cfg.get("modeBarButtonsToRemove", []))
+                    cfg["modeBarButtonsToRemove"] = [
+                        button for button in removed if button != "autoScale2d"
+                    ]
                     cfg.setdefault("toImageButtonOptions",
                                    {"format": "png", "scale": scale})
                     kwargs["config"] = cfg
