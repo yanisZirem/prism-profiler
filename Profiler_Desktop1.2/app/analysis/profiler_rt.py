@@ -4,7 +4,7 @@ Module Name: Features importance
 Author: Yanis Zirem
 Email : yanis.zirem@yahoo.com / yanis.zirem@univ-lille.fr
 Creation Date: 15/01/2025
-Last Updated: 05/03/2026
+Last Updated: 14/12/2026
 Version: 1.2.0
 
 Context:
@@ -33,6 +33,7 @@ from scipy.signal import find_peaks, detrend
 from scipy.stats import mode
 import subprocess
 import plotly.graph_objects as go
+import plotly.express as px
 from sklearn.decomposition import TruncatedSVD
 from sklearn.impute import SimpleImputer
 import matplotlib.pyplot as plt
@@ -55,7 +56,7 @@ def load_all_rt(model_files, feature_file, label_encoder_file):
                     model = model_data  # ancien format
                 models.append(model)
 
-            st.session_state['models'] = models
+            st.session_state['rt_models'] = models
             st.success(f"✅ {len(models)} model(s) loaded successfully.")
         except Exception as e:
             st.error(f"❌ Error loading models: {e}")
@@ -150,39 +151,21 @@ def load_data_single_file_rt(file_path, class_name="Unknown"):
         st.warning(f"No peak spectra found in {file_path}")
         return pd.DataFrame()
 
-    # Collect m/z values from all spectra
-    all_mz_values = set()
-    for spectrum in peak_spectra:
-        mz_values, _ = spectrum.get_peaks()
-        if len(mz_values) > 0:
-            all_mz_values.update(mz_values)
+    # Build the spectrum x m/z table in one pass (vectorised)
+    peaks_list = [spectrum.get_peaks() for spectrum in peak_spectra]
+    all_mz_values = np.unique(np.concatenate([mz for mz, _ in peaks_list]))
+    matrix = np.full((len(peak_spectra), len(all_mz_values)), np.nan)
+    for i, (mz_values, intensities) in enumerate(peaks_list):
+        matrix[i, np.searchsorted(all_mz_values, mz_values)] = intensities
 
-    all_mz_values = sorted(all_mz_values)
-
-    # Extract data for the DataFrame
-    data = []
-    for spectrum in peak_spectra:
-        mz_values, intensities = spectrum.get_peaks()
-        rt_value = spectrum.getRT()
-        
-        # Create a dictionary with m/z values as keys
-        intensity_dict = dict(zip(mz_values, intensities))
-        row_data = {mz: intensity_dict.get(mz, np.nan) for mz in all_mz_values}
-
-        # Update with additional information
-        row_data.update({
-            'Class': class_name,
-            'File': os.path.basename(file_path),
-            'RT': rt_value,
-            'Sum': sum(intensities)
-        })
-        data.append(row_data)
-
-    # Convert to DataFrame and append to all_data
-    file_data = pd.DataFrame(data)
-    all_data = pd.concat([all_data, file_data], ignore_index=True)
-
-    return all_data
+    file_data = pd.DataFrame(matrix, columns=all_mz_values.tolist())
+    info = pd.DataFrame({
+        'Class': class_name,
+        'File': os.path.basename(file_path),
+        'RT': [spectrum.getRT() for spectrum in peak_spectra],
+        'Sum': [sum(intensities) for _, intensities in peaks_list],
+    })
+    return pd.concat([file_data, info], axis=1)
 
 def preprocess_data_rt(all_data, normalization_type=None):
     if all_data.empty:
@@ -265,15 +248,15 @@ def apply_svd_rt(data, n_components):
 
 
 def decision_rt(processed_data, use_svd=False):
-    if st.session_state['numeric_features'] and st.session_state['models']:
+    if st.session_state['numeric_features'] and st.session_state.get('rt_models'):
         if use_svd and st.session_state['svd_model'] is not None:
             processed_data = st.session_state['svd_model'].transform(processed_data)
         else:
             processed_data = processed_data.reindex(columns=st.session_state['numeric_features'], fill_value=0)
 
-        predictions = np.array([model.predict(processed_data) for model in st.session_state['models']])
+        predictions = np.array([model.predict(processed_data) for model in st.session_state['rt_models']])
         majority_predictions, counts = mode(predictions, axis=0)
-        percentages = (counts / len(st.session_state['models'])) * 100
+        percentages = (counts / len(st.session_state['rt_models'])) * 100
 
         if st.session_state['label_encoder'] is not None:
             categories = st.session_state['label_encoder'].inverse_transform(majority_predictions.flatten())
@@ -444,3 +427,125 @@ def convert_raw_to_mzml_rt_multi_format_with_zip(
         progress_bar.progress((i + 1) / len(raw_files))
 
     return True
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Live monitoring: only this block is refreshed, not the whole application
+# ─────────────────────────────────────────────────────────────────────────────
+_STABLE_SECONDS = 5   # a raw file must stop growing this long before conversion
+_PALETTE = px.colors.qualitative.Bold
+
+
+def _size_of(path):
+    if os.path.isdir(path):   # Waters .raw is a folder
+        return sum(os.path.getsize(os.path.join(root, f))
+                   for root, _, files in os.walk(path) for f in files)
+    return os.path.getsize(path)
+
+
+def _convert_ready_files(watch_dir, output_dir):
+    """Convert new raw files once they are fully written. Returns the number still pending."""
+    done = st.session_state['processed_files']
+    failed = st.session_state.setdefault('rt_failed', {})
+    sizes = st.session_state.setdefault('rt_sizes', {})
+    pending = 0
+    for name in sorted(os.listdir(watch_dir)):
+        if not name.lower().endswith('.raw') or name in done or name in failed:
+            continue
+        path = os.path.join(watch_dir, name)
+        size = _size_of(path)
+        previous = sizes.get(path)
+        if previous is None or previous[0] != size:
+            sizes[path] = (size, time.time())
+            pending += 1
+            continue
+        if size == 0 or time.time() - previous[1] < _STABLE_SECONDS:
+            pending += 1
+            continue
+        command = ["msconvert", path, "--filter", "lockmassRefiner mz=524 tol=1.0",
+                   "-o", output_dir, "--mzML"]
+        try:
+            with st.spinner(f"Converting {name}..."):
+                subprocess.run(command, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            done.add(name)
+        except (subprocess.CalledProcessError, OSError) as e:
+            failed[name] = str(e)   # not retried every 2 s
+    return pending
+
+
+def _predict_file(path, normalization):
+    start = time.time()
+    name = os.path.basename(path)
+    row = {'File': name, 'Time': time.strftime('%H:%M:%S'), 'Prediction': None}
+    data = load_data_single_file_rt(path)
+    if data.empty:
+        row['Status'] = 'No usable spectrum'
+        return row
+    result = decision_rt(preprocess_data_rt(data, normalization_type=normalization))
+    if result['Category'].iloc[0] == 'None':
+        row['Status'] = 'Models or features missing'
+        return row
+    counts = result['Category'].value_counts()
+    tie = len(counts) > 1 and counts.iloc[0] == counts.iloc[1]
+    label = 'Outlier' if tie else counts.index[0]
+    agreeing = result[result['Category'] == counts.index[0]]
+    row.update({
+        'Prediction': label,
+        'Spectra': len(result),
+        'Spectra agreeing (%)': round(100 * counts.iloc[0] / len(result), 1),
+        'Model agreement (%)': round(float(agreeing['Confidence (%)'].mean()), 1),
+        'Seconds': round(time.time() - start, 1),
+        'Status': 'OK',
+    })
+    return row
+
+
+def _render_results(history):
+    last = history[-1]
+    st.markdown(f"##### Last sample: {last['File']}")
+    if last['Prediction'] is None:
+        st.error(f"{last['Status']}")
+    else:
+        color = st.session_state['label_colors'].get(last['Prediction'], '#555555')
+        st.markdown(
+            f"<div style='border-left:10px solid {color};padding:12px 20px;"
+            f"font-size:2.2rem;font-weight:700'>{last['Prediction']}</div>",
+            unsafe_allow_html=True,
+        )
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Spectra agreeing", f"{last['Spectra agreeing (%)']} %")
+        c2.metric("Model agreement", f"{last['Model agreement (%)']} %")
+        c3.metric("Processing time", f"{last['Seconds']} s")
+
+    table = pd.DataFrame(history[::-1])
+    st.dataframe(table, hide_index=True, use_container_width=True)
+    st.download_button("Download history (CSV)", table.to_csv(index=False),
+                       "realtime_predictions.csv", "text/csv", key="rt_download")
+
+
+@st.fragment(run_every=2)
+def render_rt_monitor(watch_dir, output_dir, normalization):
+    if not (os.path.isdir(watch_dir) and os.path.isdir(output_dir)):
+        st.error("Directory not found. Check both paths.")
+        return
+    history = st.session_state.setdefault('rt_history', [])
+    pending = _convert_ready_files(watch_dir, output_dir)
+
+    done = st.session_state['processed_files']
+    for name in sorted(os.listdir(output_dir)):
+        if name.endswith('.mzML') and name not in done:
+            try:
+                with st.spinner(f"Predicting {name}..."):
+                    history.append(_predict_file(os.path.join(output_dir, name), normalization))
+            except Exception as e:
+                history.append({'File': name, 'Time': time.strftime('%H:%M:%S'),
+                                'Prediction': None, 'Status': f"Error: {e}"})
+            done.add(name)
+
+    st.caption(f"Monitoring · last check {time.strftime('%H:%M:%S')} · "
+               f"{len(history)} sample(s) · {pending} file(s) being written")
+    for name, error in st.session_state.get('rt_failed', {}).items():
+        st.error(f"Conversion failed for {name}: {error}")
+    if history:
+        _render_results(history)
+    else:
+        st.info("Waiting for a new acquisition...")
