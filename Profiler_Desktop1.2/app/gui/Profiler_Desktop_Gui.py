@@ -465,8 +465,9 @@ def initialize_session_state():
             else:
                 st.session_state[var] = None
 
-
-
+    # The real-time tab calls .add() on this key, so it must be a set
+    if not isinstance(st.session_state.get('processed_files'), set):
+        st.session_state['processed_files'] = set()
 
 
 # ════════════════════════════════════════════════════════════════════════════════
@@ -8497,13 +8498,20 @@ It converts <code>.imzML</code> files → CSV for direct import into Profiler.<b
             feature_file = st.file_uploader("Upload feature file", type=["pkl"])
             label_encoder_file = st.file_uploader("Upload label encoder file", type=["pkl"])
 
+            rt_normalization = st.selectbox(
+                "Normalization (same as used for training)",
+                ['None', 'TIC', 'RMS', 'BasePeak'],
+                key="rt_normalization_type",
+            )
+
             if st.button("Load All"):
                 load_all_rt(model_files, feature_file, label_encoder_file)
 
             if st.session_state['label_encoder']:
                 labels = st.session_state['label_encoder'].classes_
                 for label in labels:
-                    st.session_state['label_colors'][label] = st.color_picker(f"Color for {label}", "#FFFFFF")
+                    st.session_state['label_colors'][label] = st.color_picker(f"Color for {label}", st.session_state['label_colors'].get(label)
+                                                                          or ['#636EFA', '#EF553B', '#00CC96', '#AB63FA', '#FFA15A'][list(labels).index(label) % 5])
 
             if st.button("Start Monitoring Directory"):
                 if not st.session_state['numeric_features']:
@@ -8517,32 +8525,8 @@ It converts <code>.imzML</code> files → CSV for direct import into Profiler.<b
                 st.write("Stopped monitoring.")
 
             if st.session_state['monitoring'] and watch_directory and output_directory:
-                new_files = convert_raw_to_mzml_rt(watch_directory, output_directory)
-                if new_files:
-                    mzml_files = [f for f in os.listdir(output_directory) if f.endswith(".mzML")]
-                    for mzml_file in mzml_files:
-                        if mzml_file in st.session_state['processed_files']:
-                            continue
-                        data = load_data_single_file_rt(os.path.join(output_directory, mzml_file))
-                        if not data.empty:
-                            processed_data = preprocess_data_rt(data, normalization_type=normalization_type)
-                            # 🔹 Removed SVD choice — process directly
-                            st.session_state['latest_result'] = decision_rt(processed_data)
-                        st.session_state['processed_files'].add(mzml_file)
-
-                if st.session_state['latest_result'] is not None:
-                    st.write("Latest Prediction Results:")
-                    st.dataframe(st.session_state['latest_result'])
-                    visualize_predictions_circles_rt(st.session_state['latest_result'])
-
-                time.sleep(2)
-                # st.rerun()
-                st.rerun()
-
-
-
-
-
+                from app.analysis.profiler_rt import render_rt_monitor
+                render_rt_monitor(watch_directory, output_directory, rt_normalization)
 
 
         with _t8_post:
