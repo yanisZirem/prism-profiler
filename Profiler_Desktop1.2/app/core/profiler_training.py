@@ -4,8 +4,8 @@ Module Name: Features importance
 Author: Yanis Zirem
 Email : yanis.zirem@yahoo.com / yanis.zirem@univ-lille.fr
 Creation Date: 15/01/2025
-Last Updated: 30/04/2026
-Version: 1.2.0
+Last Updated: 14/12/2026
+Version: 1.2.8
 
 Context:
 This module is part of the "Profiler" project, originally developed for a web version (https://prism-profiler.univ-lille.fr) and now adapted for a desktop version (profiler_desktop_GUI).
@@ -297,11 +297,15 @@ def train_models(
         # --- Fit final sur tout le dataset (pour usage après) ---
         pipeline.fit(X_processed, y_encoded)
 
+        # The exported model must apply the same imputation and scaling as training.
+        # All steps are already fitted: they are only chained, not refitted.
+        full_pipeline = Pipeline(preprocess_pipeline.steps + pipeline.steps)
+
         results[model_name] = {
             'classification_report': report,
             'confusion_matrix': cm,
             'label_encoder': le,
-            'model': pipeline,  # entraîné final sur tout
+            'model': full_pipeline,  # préprocessing + modèle, entraîné sur tout
             'f1_score': f1,
             'accuracy': accuracy,
             'features': feature_names,
