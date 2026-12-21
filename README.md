@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="Profiler_Desktop1.2/app/assets/profiler_logo.png" alt="Profiler Logo" width="180"/>
+<img src="Profiler_Desktop1.2.9/app/assets/profiler_logo.png" alt="Profiler Logo" width="180"/>
 
 # Profiler Desktop
 
