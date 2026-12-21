@@ -2,13 +2,10 @@
 
 <img src="Profiler_Desktop1.2/app/assets/profiler_logo.png" alt="Profiler Logo" width="180"/>
 
-# Profiler Desktop v1.2 & MSI2Profiler — Offline Multi-Omics Analysis
+# Profiler Desktop
 
 **No upload. No limits. 100% local.**
 
-[![License](https://img.shields.io/badge/License-Proprietary-red.svg)](License%20%26%20Intellectual%20Property.txt)
-[![Python](https://img.shields.io/badge/Python-3.8.20-blue.svg)](https://www.python.org/)
-[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-lightgrey.svg)](https://github.com/yanisZirem/prism-profiler/releases/latest)
 [![DOI](https://img.shields.io/badge/DOI-10.1093%2Fbioinformatics%2Fbtaf644-green.svg)](https://doi.org/10.1093/bioinformatics/btaf644)
 [![Release](https://img.shields.io/github/v/release/yanisZirem/prism-profiler?color=orange)](https://github.com/yanisZirem/prism-profiler/releases/latest)
 
@@ -20,240 +17,82 @@ Developed by [PRISM U1192 Laboratory](https://www.inserm.fr/en/research-inserm/p
 
 ---
 
-## Overview
+# Profiler Desktop
 
-**Profiler Desktop v1.2** is the standalone, fully offline version of [Profiler](https://prism-profiler.univ-lille.fr) — an interactive platform for multi-omics data analysis. It runs entirely on your local machine: no internet connection, no data upload, no account required.
+**Profiler** is an open omics analysis platform developed at the PRISM Laboratory (Inserm U1192, Université de Lille). This repository holds the **Desktop edition**: the same application as the [web platform](https://prism-profiler.univ-lille.fr/), running entirely on your computer, with no upload, for offline work or sensitive data.
 
-| | Web version | Desktop v1.2 |
-|---|---|---|
-| Installation | None | Automated (one double-click) |
-| Internet required | Yes | **No** |
-| Upload size limit | Restricted | **Unlimited** |
-| Data privacy | In-session | **100% local** |
-| All features | ✓ | ✓ |
-| HTML report export | ✓ | ✓ |
-| Raw data conversion | ✓ | ✓ (optional) |
+> **Current version: 1.2.9** · [Releases](../../releases) · [Documentation (PDF)](docs/documentation.pdf) · [Data import guide](docs/profiler_data_import_guide.pdf)
+
+If you use Profiler, please cite: Zirem Y., Ledoux L., Fournier I., Salzet M. *Bioinformatics* (2026), [doi:10.1093/bioinformatics/btaf644](https://doi.org/10.1093/bioinformatics/btaf644).
 
 ---
 
-## What's New in v1.2
+## What it does
 
-- **GSEA** — Gene Set Enrichment Analysis from any output (volcano, heatmap, Venn/UpSet), joining ORA across 100+ databases
-- **Regression modeling** — ML and MLP for continuous targets; R², RMSE, residual plots, cross-validation
-- **Longitudinal analysis** — mixed-effects models, trajectory visualisation, repeated-measures statistics
-- **HTML report generator** — one-click self-contained export of all session plots, tables, and metrics
-- **Clinical metadata support** — any column ending with `_meta` used as clinical covariate or classification target
-- **Extended format support** — Spectronaut, FragPipe, DESeq2/edgeR, Salmon, kallisto, MetaboAnalyst, XCMS, MZmine and more
-- **Refactored architecture** — clean `app/` package structure, robust installer, `protobuf` conflict resolved
+| Area | Content |
+|---|---|
+| **Data Lab** | Import of tabular files and software exports (proteomics, metabolomics, RNA-seq count matrices) or MS1 spectra (mzML / mzXML), class editing, sample QC, missing values and zeros, distribution checks |
+| **Preprocessing** | Detection filter, imputation, binning, normalization, transformation, scaling, ComBat batch correction, post-processing QC |
+| **Data Viz** | Barplots, lineplot, radar chart...|
+| **Comparisons** | correlation plots, Venn diagrams, Upset plot |
+| **AI Modeling** | Machine learning (cross-validated) and deep learning (MLP, CNN, RNN), class balancing inside each fold (SMOTE, ADASYN, random over/under-sampling, NearMiss), model saving and blind prediction PCA, UMAP, t-SNE, clustering (silhouette)|
+| **Biomarkers** | Volcano plots,heatmaps, Feature importance, SHAP, LIME |
+| **Enrichment** | ORA and GSEA for genes and proteins; **new in 1.2.9**: pathway enrichment for lipids (class, chain length, unsaturation) and metabolites (KEGG or your own GMT / CSV) |
+| **Survival** | Kaplan-Meier, Cox model, predictions |
+| **Longitudinal** | Trajectories, features, mixed models, repeated-measures ANOVA |
+| **Real-Time** | RAW conversion and live prediction on a monitored folder |
+| **Annotation** *(new in 1.2.9)* | Putative lipid and metabolite annotation from MS1 spectra using accurate mass and isotopic pattern; exportable matrix that can be re-imported in Data Lab |
+| **Reports** | One-click HTML report |
 
----
+## Installation (Windows)
 
-## Installation — Windows 10 / 11
+Requirements: [Anaconda or Miniconda](https://docs.conda.io/en/latest/miniconda.html).
+Administrator rights are not required. ⚠️ Important: During the installation of Miniconda or Anaconda, make sure to check the option "Add to my PATH environment variable" (or similar).
+Otherwise, the conda command will not be recognized in your terminal.
 
-### Requirements
+1. Download the latest archive from the [Releases](../../releases) page and unzip it.
+2. Double-click **`install_profiler.bat`**. It creates a conda environment named `profiler` (Python 3.8.20) and installs `requirements.txt`.
+3. Double-click **`run_profiler.bat`**. Profiler opens in your browser. Each launch uses a free port (8501, 8502, …), so several sessions can run side by side.
 
-- Windows 10 or 11 (64-bit)
-- [Miniconda](https://docs.conda.io/en/latest/miniconda.html) or [Anaconda](https://www.anaconda.com/download) — **must be installed first**
-- ~3 GB disk space
+Updating: download the new archive, unzip it in a new folder and run `install_profiler.bat` again if the release notes ask for it (new dependencies).
 
-> 💡 Administrator rights are **not** required.
-⚠️ **Important:** During the installation of Miniconda or Anaconda, make sure to check the option **"Add to my PATH environment variable"** (or similar).  
-> Otherwise, the `conda` command will not be recognized in your terminal.
----
+### Other systems (macOS / Linux)
 
-### Step 1 — Download
+The launcher scripts are Windows-only, but the application is plain Python:
 
-Download the latest ZIP from either:
-
-- 👉 [**GitHub Releases**](https://github.com/yanisZirem/prism-profiler/releases/latest)
-- 👉 [**Profiler Homepage**](https://prism-profiler.univ-lille.fr/desktop/)
-
-Extract it anywhere on your machine (e.g. `C:\Users\YourName\Desktop\Profiler_Desktop1.2`).
-
-> ⚠️ Do not run anything before extracting the ZIP.
-
----
-
-### Step 2 — Run the Installer
-
-Open the extracted folder and **double-click `install_profiler.bat`**.
-
-A terminal window will open and run automatically. Installation takes a few minutes.
-
-**What the installer does:**
-
-1. Verifies Conda is available
-2. Accepts Conda Terms of Service automatically (conda ≥ 24.x)
-3. Creates a `profiler` conda environment (Python 3.8.20)
-4. Installs all Python dependencies from `requirements.txt`
-5. Attempts to install **ProteoWizard / msconvert** (optional — for RAW file conversion only)
-6. Creates a **"Profiler Desktop"** shortcut on your Desktop
-
-> If ProteoWizard cannot be downloaded automatically, Profiler still works fully — only RAW file conversion is affected. Manual install instructions are displayed.
-
----
-
-### Step 3 — Launch
-
-Double-click the **"Profiler Desktop"** shortcut on your Desktop, or run `run_profiler.bat` directly.
-
-Profiler will open in your default browser. No terminal, no commands, fully local.
-
-> ⏱️ First launch may take 30–60 seconds while Streamlit initialises.
-
----
-
-### Manual Installation (Linux / macOS / advanced)
-### Requirements
-
-- Windows 10 or 11 (64-bit)
-- [Miniconda](https://docs.conda.io/en/latest/miniconda.html) or [Anaconda](https://www.anaconda.com/download) — **must be installed first**
-- ~3 GB disk space
-
-> 💡 Administrator rights are **not** required.
-⚠️ **Important:** During the installation of Miniconda or Anaconda, make sure to check the option **"Add to my PATH environment variable"** (or similar).  
-> Otherwise, the `conda` command will not be recognized in your terminal.
----
 ```bash
-# 1. Create environment
 conda create -n profiler python=3.8.20
 conda activate profiler
-
-# 2. Install dependencies
-cd /path/to/Profiler_Desktop1.2
 pip install -r requirements.txt
-pip install tensorflow==2.10.1 --no-deps
-
-# 3. Set protobuf compatibility flag (required for tensorflow 2.10.1)
-export PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION=python   # Linux/macOS
-# or on Windows:
-# set PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION=python
-
-# 4. Launch
 python app/main.py
 ```
 
----
+RAW conversion uses ProteoWizard `msconvert` (local install) or Docker.
 
-## Project Structure
+## Repository layout
 
 ```
-Profiler_Desktop1.2/
-│
-├── install_profiler.bat       ← Windows installer (double-click to install)
-├── setup_environment.ps1      ← PowerShell setup script (called by installer)
-├── run_profiler.bat           ← Windows launcher (double-click to run)
-├── requirements.txt           ← Python dependencies
-│
-└── app/
-    ├── main.py                ← Entry point
-    ├── gui/
-    │   └── Profiler_Desktop_Gui.py   ← Main Streamlit interface
-    ├── core/
-    │   ├── profiler_preprocessing.py ← Normalisation & binning
-    │   ├── profiler_DL.py            ← MLP / CNN / RNN
-    │   └── profiler_training.py      ← Classical ML
-    ├── analysis/
-    │   ├── profiler_features_importance.py
-    │   ├── profiler_genes_enrichment.py
-    │   ├── profiler_survival.py
-    │   ├── profiler_unsupervised.py
-    │   ├── profiler_visualization.py
-    │   ├── profiler_normality.py
-    │   ├── profiler_longitudinal.py
-    │   ├── profiler_rt.py
-    │   └── profiler_sampling.py
-    ├── data/
-    │   ├── profiler_data_loading.py
-    │   ├── profiler_data_exploration.py
-    │   ├── profiler_conversion.py
-    │   └── profiler_structured_data_file.py
-    ├── utils/
-    │   ├── profiler_imports.py
-    │   ├── session_store.py
-    │   └── reset_data_session.py
-    └── assets/
-        ├── profiler_logo.png
-        └── profiler_icons.ttf
+app/
+  main.py            entry point (starts Streamlit on a free port)
+  gui/               interface, navigation, theme, progress and background tasks
+  data/              loading, conversion, structured-file parsers
+  core/              preprocessing, ML / DL training, class balancing
+  analysis/          visualization, survival, longitudinal, enrichment, annotation, real-time
+  utils/, assets/    helpers, logo and icon fonts
+docs/                documentation, data import guide, license, IDDN certificate
+tools/               icon font generator
+run_profiler.bat · install_profiler.bat · setup_environment.ps1 · requirements.txt
 ```
 
----
+## Related
 
-## Additional Tool: MSI2Profiler
+- **Web platform**: <https://prism-profiler.univ-lille.fr/> (no installation, same analyses).
+- **MSI2Profiler**: desktop tool that prepares mass spectrometry imaging data (`.imzML`) for import into Profiler. See the [Desktop page](https://prism-profiler.univ-lille.fr/desktop).
 
-Located in `Additional_tools/MSI2Profiler/` — a companion tool for **Mass Spectrometry Imaging (MSI) preprocessing**.
+## License and intellectual property
 
-Supports `.imzML` files from MALDI-MSI and DESI-MSI. Outputs a Profiler-ready CSV matrix.
+Profiler is proprietary software, free for academic research and teaching, registered with the APP under IDDN.FR.001.300044.000.S6.C7.2025.0009.3123010 (14/01/2025). Rights holders: Inserm, CHU de Lille and Université de Lille. See [docs/LICENSE.txt](docs/LICENSE.txt) and [docs/IDDN_Certificate.pdf](docs/IDDN_Certificate.pdf).
 
-### ⬇️ Download for Windows (standalone executable)
+## Contact
 
-**MSI2Profiler is available as a Windows executable — no installation, no Python required.**
-
-👉 [**Download MSI2Profiler for Windows (.exe)**](https://github.com/yanisZirem/prism-profiler/releases/latest)
-
-Just double-click and run. No Conda, no terminal, no setup.
-
-> Also available on the [Profiler homepage](https://prism-profiler.univ-lille.fr/desktop/).
-
-### Run from source (all platforms)
-
-```bash
-pip install pandas numpy plotly pyimzml
-python MSI2profiler.py
-```
-
-Full documentation: [`Additional_tools/MSI2Profiler/`](Additional_tools/MSI2Profiler/)
-
----
-
-## System Requirements
-
-| Component | Minimum | Recommended |
-|---|---|---|
-| OS | Windows 10 64-bit | Windows 11 |
-| RAM | 16 GB | 32 GB |
-| CPU | 4 cores | 8 cores |
-| Storage | 3 GB | 10 GB+ |
-
----
-
-## Citation
-
-If you use Profiler or Profiler Desktop in your research, please cite:
-
-> **Zirem, Y., Ledoux, L., Fournier, I., & Salzet, M.**
-> *Profiler: an open web platform for multi-omics analysis.*
-> **Bioinformatics**, Oxford University Press, 2025.
-> DOI: [10.1093/bioinformatics/btaf644](https://doi.org/10.1093/bioinformatics/btaf644)
-> PMID: [41324558](https://pubmed.ncbi.nlm.nih.gov/41324558/)
-
----
-
-## Test Data
-
-Example datasets available at:
-👉 https://github.com/yanisZirem/Profiler_v1_requests_datatests
-
-Includes: MaxQuant / DIA-NN outputs, Bruker & Waters RAW files, multi-omics tabular data, survival data, longitudinal data, and peer-review paper datasets.
-
----
-
-## License & Intellectual Property
-
-Profiler Desktop is proprietary software registered with the **Agence pour la Protection des Programmes (APP)**.
-
-**IDDN Certificate:** `IDDN.FR.001.030004.000.S.C.2025.000.31230`
-
-All rights reserved. See [`License & Intellectual Property.txt`](License%20%26%20Intellectual%20Property.txt) for full terms.
-
-For licensing or collaboration: **yanis.zirem@univ-lille.fr**
-
----
-
-## Authors
-
-**Yanis Zirem** — PhD Candidate, PRISM U1192
-📧 yanis.zirem@univ-lille.fr
-
-Supervised by **Prof. Michel Salzet** and **Prof. Isabelle Fournier**
-PRISM U1192 — INSERM / CHU de Lille / Université de Lille
+Yanis Zirem · yanis.zirem@univ-lille.fr · PRISM Laboratory, Inserm U1192, Université de Lille.
