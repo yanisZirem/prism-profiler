@@ -1,1 +1,0 @@
-# Profiler Desktop — GUI package
